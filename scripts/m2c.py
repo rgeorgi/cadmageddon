@@ -98,12 +98,11 @@ from mesh2cad.summary import recall as recall_output
 
 DEFAULT_OUT = "out/agent"
 # Tile for the clay elevation panes (`ortho`, and `section`'s companion view).
-# Bigger than the other stages' tiles and it has to be: those panes share ONE
-# pixels-per-unit across all six, set by the part's LARGEST dimension, so a part
-# much longer than it is deep gets very few pixels on its normal axis -- the one
-# axis this picture exists to resolve. At 560 a seven-level part landed its
-# levels 14 px apart, closer than the rules are wide; 900 buys 25.
-ORTHO_TILE = 900
+# The macOS VTK/Cocoa off-screen renderer crashes in pixel readback at 900 px
+# (MTLCompilerService is unavailable); 560 px renders cleanly. Keep the higher-
+# detail default elsewhere. Exact level coordinates are printed in text output,
+# and callers can still override this with --tile.
+ORTHO_TILE = 560 if sys.platform == "darwin" else 900
 # The STL tolerance the scorer uses (CADENA's evaluation, build_mesh). The
 # health check meshes at the same number, so "passes here" means "scoreable".
 STL_TOL = 0.01
@@ -2591,7 +2590,7 @@ def cmd_section(args):
     # different ways depending on which command asked.
     ortho_png = d / f"ortho_{args.plane}_{sketch_level:+.3f}.png"
     ortho_level_views(mesh, args.plane, sketch_level, ortho_png, marks=marks,
-                      tile=ORTHO_TILE)
+                      tile=args.tile)
 
     print(f"IMAGE: {png}")
     print(f"IMAGE: {ortho_png}")
@@ -8728,9 +8727,9 @@ def build_parser():
     # a command.
     p.add_argument("--samples", type=int, default=900,
                    help="sweep resolution used to locate the feature levels")
-    p.add_argument("--tile", type=int, default=560,
-                   help="size in pixels of each pane of the companion "
-                        "elevation render (default 560)")
+    p.add_argument("--tile", type=int, default=ORTHO_TILE,
+                   help=f"size in pixels of each pane of the companion "
+                        f"elevation render (default {ORTHO_TILE})")
     p.add_argument("--between", default=None,
                    help="offset midway between two levels, e.g. --between -11.063,11.063")
     p.add_argument("--split", default=None, action="append",
