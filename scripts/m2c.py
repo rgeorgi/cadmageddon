@@ -97,15 +97,27 @@ from mesh2cad.section import (
 from mesh2cad.summary import recall as recall_output
 
 DEFAULT_OUT = "out/agent"
-# Tile for the clay elevation panes (`ortho`, and `section`'s companion view).
-# The macOS VTK/Cocoa off-screen renderer crashes in pixel readback at 900 px
-# (MTLCompilerService is unavailable); 560 px renders cleanly. Keep the higher-
-# detail default elsewhere. Exact level coordinates are printed in text output,
-# and callers can still override this with --tile.
-ORTHO_TILE = 560 if sys.platform == "darwin" else 900
+# Tile for VTK-backed render panes. On macOS, the Cocoa/Metal off-screen path
+# fails on larger captures; 560 px has been validated. Cap every CLI request,
+# including explicit --tile values from the agent, to keep it on that path.
+# Other platforms retain the 900 px ortho default and no cap.
+MAX_RENDER_TILE = 560 if sys.platform == "darwin" else None
+ORTHO_TILE = MAX_RENDER_TILE or 900
 # The STL tolerance the scorer uses (CADENA's evaluation, build_mesh). The
 # health check meshes at the same number, so "passes here" means "scoreable".
 STL_TOL = 0.01
+
+
+def _limit_render_tile(args):
+    """Cap requested render sizes on macOS, where larger VTK captures fail."""
+    tile = getattr(args, "tile", None)
+    if MAX_RENDER_TILE is not None and isinstance(tile, int) and tile > MAX_RENDER_TILE:
+        print(
+            f"note: macOS caps --tile {tile} to {MAX_RENDER_TILE} to avoid "
+            "VTK off-screen render failures",
+            flush=True,
+        )
+        args.tile = MAX_RENDER_TILE
 
 
 def out_dir(args):
@@ -9154,6 +9166,7 @@ def _refuse_non_mesh(args):
 
 def main():
     args = build_parser().parse_args(_join_negative(attach_negative_values(sys.argv[1:])))
+    _limit_render_tile(args)
     _refuse_non_mesh(args)
     if getattr(args, "mesh", None) and getattr(args, "out", None):
         # Where `section` and `ortho` keep what they printed, so a later command

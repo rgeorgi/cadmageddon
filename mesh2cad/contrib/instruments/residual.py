@@ -20,6 +20,7 @@ a circular pattern reads straight off the angle column -- which is the question
 "where do the spokes go?" answered as five numbers instead of a picture.
 """
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -490,10 +491,33 @@ def _render(args, built, missing, extra):
         # is the thing this project exists not to hand back.
         marks, _ = feature_levels(lump, args.plane, args.samples)
         png = out / f"residual_{args.plane}.png"
-        ortho_views(lump, args.plane, None, png,
-                    cfg=RenderConfig(tile=args.tile), marks=marks,
-                    pair=(lump, None if args.solo else built), residual=res)
+        if sys.platform == "darwin":
+            # The custom multi-layer depth/scalar shader used to tint missing,
+            # extra, and built geometry fails in VTK's macOS Metal path. Keep
+            # the useful orthographic geometry view; the adjacent text table
+            # remains authoritative for which bodies are MISSING vs EXTRA.
+            print("note: macOS uses a single-color residual view; see the text "
+                  "table for MISSING/EXTRA classification")
+            ortho_views(lump, args.plane, None, png,
+                        cfg=RenderConfig(tile=args.tile), marks=marks)
+        else:
+            ortho_views(lump, args.plane, None, png,
+                        cfg=RenderConfig(tile=args.tile), marks=marks,
+                        pair=(lump, None if args.solo else built), residual=res)
         return png, marks
+
+    if sys.platform == "darwin":
+        # Without a requested plane, use the same safe solid-color renderer in
+        # XZ rather than the scalar-shaded multi-view comparison path.
+        png = out / "residual_XZ.png"
+        print("note: macOS uses a single-color residual view in XZ; see the text "
+              "table for MISSING/EXTRA classification")
+        ortho_views(
+            lump, "XZ", None, png, cfg=RenderConfig(tile=args.tile),
+            caption=("residual geometry only; MISSING/EXTRA classification is "
+                     "in the text table"),
+        )
+        return png, None
 
     if args.solo:
         # Nothing to compare against, on purpose. With the whole part in the frame
